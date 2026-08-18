@@ -1,0 +1,243 @@
+{
+  "name": "STR – Log Outcome",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "str-log-outcome",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "22222222-0000-0000-0000-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 320],
+      "webhookId": "str-log-outcome"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Find the row in the STR Appointments tab by Appointment Id (col B).\n// gviz CSV read needs the sheet shared as 'anyone with the link can view'.\nconst SHEET_ID = '1fbtPJNT7jcD1LBrIVsIdJePeRNwsDMAjS-ZDGqKuFOE';\nconst TAB = 'Appointments';\n\nconst body = $json.body || $json;\nconst apptId = (body.appointmentId || '').toString().trim();\n\nif (!apptId) {\n  return [{ json: { ...body, _found: false, _error: 'No appointmentId in payload' } }];\n}\n\nfunction parseCSV(text) {\n  return text.split('\\n').map(line => {\n    const cols = [];\n    let cur = '', inQuote = false;\n    for (let i = 0; i < line.length; i++) {\n      const ch = line[i];\n      if (ch === '\"') { inQuote = !inQuote; }\n      else if (ch === ',' && !inQuote) { cols.push(cur.trim()); cur = ''; }\n      else { cur += ch; }\n    }\n    cols.push(cur.trim());\n    return cols;\n  });\n}\n\nconst url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(TAB)}`;\nlet text;\ntry {\n  text = await $helpers.httpRequest({ url, method: 'GET' });\n} catch (e) {\n  // If the sheet can't be read, fall through to create so nothing is lost\n  text = '';\n}\nif (typeof text !== 'string') text = JSON.stringify(text);\n\nlet found = false;\nif (text) {\n  const rows = parseCSV(text);\n  if (rows.length >= 2) {\n    const headers = rows[0].map(h => h.replace(/^\"|\"$/g, '').trim());\n    const apptIdCol = headers.indexOf('Appointment Id');\n    if (apptIdCol !== -1) {\n      for (let i = 1; i < rows.length; i++) {\n        const cell = (rows[i][apptIdCol] || '').replace(/^\"|\"$/g, '').trim();\n        if (cell === apptId) { found = true; break; }\n      }\n    }\n  }\n}\n\nreturn [{\n  json: {\n    appointmentId:   body.appointmentId,\n    contactId:       body.contactId,\n    locationId:      body.locationId,\n    triggeredAt:     body.triggeredAt,\n    callStatus:      body.callStatus,\n    callOutcome:     body.callOutcome,\n    setter:          body.setter,\n    closer:          body.closer,\n    cashCollected:   body.cashCollected,\n    totalPrice:      body.totalPrice,\n    notesCash:       body.notesCash,\n    leadQuality:     body.leadQuality,\n    callQuality:     body.callQuality,\n    setterRecording: body.setterRecording,\n    salesRecording:  body.salesRecording,\n    notes:           body.notes,\n    _found: found\n  }\n}];"
+      },
+      "id": "22222222-0000-0000-0000-000000000002",
+      "name": "Find Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-found",
+              "leftValue": "={{ $json._found }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "22222222-0000-0000-0000-000000000003",
+      "name": "Row Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [680, 320]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1fbtPJNT7jcD1LBrIVsIdJePeRNwsDMAjS-ZDGqKuFOE",
+          "mode": "id"
+        },
+        "sheetName": { "__rl": true, "value": "Appointments", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Appointment Id":        "={{ $json.appointmentId }}",
+            "Call Status":           "={{ $json.callStatus }}",
+            "Call Outcome":          "={{ $json.callOutcome }}",
+            "Cash Collected":        "={{ $json.cashCollected }}",
+            "Total Price":           "={{ $json.totalPrice }}",
+            "Setter":                "={{ $json.setter }}",
+            "Closer":                "={{ $json.closer }}",
+            "Lead Quality":          "={{ $json.leadQuality }}",
+            "Call Quality":          "={{ $json.callQuality }}",
+            "Setter Call Recording": "={{ $json.setterRecording }}",
+            "Sales Call Recording":  "={{ $json.salesRecording }}",
+            "Notes":                 "={{ $json.notes }}"
+          },
+          "schema": [],
+          "matchingColumns": ["Appointment Id"],
+          "ignoreIfEmpty": false
+        },
+        "options": {}
+      },
+      "id": "22222222-0000-0000-0000-000000000004",
+      "name": "Update Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [920, 200],
+      "notes": "Connect the STR Google Sheets service-account credential."
+    },
+    {
+      "parameters": {
+        "url": "=https://services.leadconnectorhq.com/calendars/appointments/{{ $json.appointmentId }}",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Version", "value": "2021-04-15" }
+          ]
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "22222222-0000-0000-0000-000000000005",
+      "name": "Get Appointment (GHL)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [920, 440],
+      "continueOnFail": true,
+      "notes": "GHL PIT header auth (Authorization: Bearer <GHL_PIT_STR>). continueOnFail so a new row is still appended if GHL is unreachable."
+    },
+    {
+      "parameters": {
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $('Find Row').item.json.contactId }}",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Version", "value": "2021-07-28" }
+          ]
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "22222222-0000-0000-0000-000000000006",
+      "name": "Get Contact (GHL)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1140, 440],
+      "continueOnFail": true,
+      "notes": "Same GHL PIT header-auth credential as Get Appointment."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build a full A–Z row for a brand-new appointment that wasn't in the sheet.\n// Identity + date columns come from GHL; outcome columns from the modal payload.\n// Dates are formatted by splitting the ISO string (no new Date()) to avoid the\n// double timezone-conversion bug (see CLAUDE.md).\nconst payload = $('Find Row').item.json;\nconst appt    = $('Get Appointment (GHL)').item.json.appointment || $('Get Appointment (GHL)').item.json || {};\nconst contact = $('Get Contact (GHL)').item.json.contact || $('Get Contact (GHL)').item.json || {};\n\nconst CAL_MAP = {\n  '0Y9UD810VjcAehoZGUh4': 'Law Guys APS - Strategy Session',\n  'HFYr8ab33RkryQPKChdf': 'Law Guys - Strategy Session - Stephen Tobin',\n  'HME3ICbJeL278HBT6eNB': 'Law Guys - Strategy Session - Theresa',\n  'OfNdrJxcxygvZRS4j0PN': 'Law Guys APS - Referral Partner Strategy Session (Jeff & Theresa)',\n  'QquHguw3MyeXvw5QlQnG': 'Law Guys APS - Referral Partner Strategy Session',\n  'hvluKHnD5FTkkE2rlrux': 'Law Guys APS - Follow Up Session'\n};\n\nfunction fmtDate(iso) {\n  if (!iso) return '';\n  const datePart = String(iso).split('T')[0];\n  if (!datePart) return '';\n  const [y, m, d] = datePart.split('-');\n  return `${parseInt(m,10)}/${parseInt(d,10)}/${y}`;\n}\nfunction fmtDateTime(iso) {\n  if (!iso) return '';\n  const [datePart, timePart] = String(iso).split('T');\n  if (!datePart) return '';\n  const [y, m, d] = datePart.split('-');\n  if (!timePart) return `${parseInt(m,10)}/${parseInt(d,10)}/${y}`;\n  const [hStr, minStr] = timePart.split(':');\n  const h = parseInt(hStr, 10);\n  const ampm = h >= 12 ? 'PM' : 'AM';\n  const h12 = ((h % 12) || 12);\n  return `${parseInt(m,10)}/${parseInt(d,10)}/${y} ${h12}:${minStr} ${ampm}`;\n}\n\nreturn [{\n  json: {\n    'Contact Id':            payload.contactId || contact.id || '',\n    'Appointment Id':        payload.appointmentId || '',\n    'First Name':            contact.firstName || '',\n    'Last Name':             contact.lastName || '',\n    'Email':                 contact.email || '',\n    'Phone':                 contact.phone || '',\n    'Date In':               fmtDate(contact.dateAdded || ''),\n    'Call Date (CDT)':       fmtDateTime(appt.startTime || ''),\n    'Call Status':           payload.callStatus || '',\n    'Call Outcome':          payload.callOutcome || '',\n    'Cash Collected':        payload.cashCollected || '',\n    'Total Price':           payload.totalPrice || '',\n    'Setter':                payload.setter || '',\n    'Closer':                payload.closer || '',\n    'Lead Quality':          payload.leadQuality || '',\n    'Call Quality':          payload.callQuality || '',\n    'Setter Call Recording': payload.setterRecording || '',\n    'Sales Call Recording':  payload.salesRecording || '',\n    'Notes':                 payload.notes || '',\n    'Calendar':              CAL_MAP[appt.calendarId] || ''\n  }\n}];"
+      },
+      "id": "22222222-0000-0000-0000-000000000007",
+      "name": "Build New Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1360, 440]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1fbtPJNT7jcD1LBrIVsIdJePeRNwsDMAjS-ZDGqKuFOE",
+          "mode": "id"
+        },
+        "sheetName": { "__rl": true, "value": "Appointments", "mode": "name" },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "schema": [],
+          "matchingColumns": ["Appointment Id"]
+        },
+        "options": {}
+      },
+      "id": "22222222-0000-0000-0000-000000000008",
+      "name": "Append Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1580, 440],
+      "notes": "appendOrUpdate matched on Appointment Id — updates the row if it already exists (even when the cached Find Row missed it), so it can never create a duplicate. Same STR Google Sheets service-account credential as Update Row."
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, action: 'updated', appointmentId: $json['Appointment Id'] || $json.appointmentId }) }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "22222222-0000-0000-0000-000000000009",
+      "name": "Respond Updated",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1140, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, action: 'created', appointmentId: $json['Appointment Id'] }) }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "22222222-0000-0000-0000-000000000010",
+      "name": "Respond Created",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1800, 440]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Map the modal's Call Status to a GHL appointmentStatus and sync it back to the\n// appointment. Returns [] (stops the branch) when there's no status to sync.\nconst body = $json.body || $json;\nconst MAP = { 'Scheduled': 'confirmed', 'Showed': 'showed', 'No Show': 'noshow', 'Cancelled': 'cancelled' };\nconst status = MAP[(body.callStatus || '').trim()];\nif (!body.appointmentId || !status) return [];\nreturn [{ json: { appointmentId: body.appointmentId, appointmentStatus: status } }];"
+      },
+      "id": "22222222-0000-0000-0000-000000000011",
+      "name": "Map Appt Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 560]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://services.leadconnectorhq.com/calendars/events/appointments/{{ $json.appointmentId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Version", "value": "2021-04-15" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ appointmentStatus: $json.appointmentStatus }) }}",
+        "options": {}
+      },
+      "id": "22222222-0000-0000-0000-000000000012",
+      "name": "Update Appt Status (GHL)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 560],
+      "continueOnFail": true,
+      "notes": "Writes the modal's Call Status back to the GHL appointment. Same GHL PIT header-auth credential. Runs in parallel with the sheet write; does not respond."
+    }
+  ],
+  "connections": {
+    "Webhook":               { "main": [[
+      { "node": "Find Row", "type": "main", "index": 0 },
+      { "node": "Map Appt Status", "type": "main", "index": 0 }
+    ]] },
+    "Map Appt Status":       { "main": [[{ "node": "Update Appt Status (GHL)", "type": "main", "index": 0 }]] },
+    "Find Row":              { "main": [[{ "node": "Row Found?", "type": "main", "index": 0 }]] },
+    "Row Found?":            { "main": [
+      [{ "node": "Update Row", "type": "main", "index": 0 }],
+      [{ "node": "Get Appointment (GHL)", "type": "main", "index": 0 }]
+    ] },
+    "Update Row":            { "main": [[{ "node": "Respond Updated", "type": "main", "index": 0 }]] },
+    "Get Appointment (GHL)": { "main": [[{ "node": "Get Contact (GHL)", "type": "main", "index": 0 }]] },
+    "Get Contact (GHL)":     { "main": [[{ "node": "Build New Row", "type": "main", "index": 0 }]] },
+    "Build New Row":         { "main": [[{ "node": "Append Row", "type": "main", "index": 0 }]] },
+    "Append Row":            { "main": [[{ "node": "Respond Created", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}
