@@ -1,0 +1,19 @@
+<script>
+/* YTR Log Outcome loader: replaces the old YTR preview block in GHL agency Custom JS. */
+(function () {
+  if (window.__ytrLogOutcomeLoader) return;
+  window.__ytrLogOutcomeLoader = true;
+  var RE = /\/location\/02LZUyzUyYJtMyHPefKF(\/|$)/, state = 'idle', timer = null;
+  function tryLoad() {
+    if (state !== 'idle' || !RE.test(location.pathname)) return;
+    state = 'loading';
+    var s = document.createElement('script');
+    s.src = 'https://rjldtbrwguftbacpbhhr.supabase.co/storage/v1/object/public/ghl-scripts/log-outcome-ytr.js';
+    s.onload = function () { state = 'done'; clearInterval(timer); };
+    s.onerror = function () { state = 'idle'; s.remove(); };
+    document.head.appendChild(s);
+  }
+  tryLoad();
+  timer = setInterval(tryLoad, 2000);
+})();
+</script>
